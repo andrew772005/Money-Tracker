@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Personal Finance Tracker — Super PWA</title>
+<meta name="description" content="Offline PWA personal finance tracker with budgets, recurring, CSV/JSON export.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0ea5e9"/>
+<style>
+:root{
+  --bg:#0b1220; --card:#0f172a; --ink:#e5e7eb; --muted:#94a3b8; --line:#1e293b;
+  --accent:#38bdf8; --accent2:#22d3ee; --income:#22c55e; --expense:#f87171;
+  --good:#22c55e; --warn:#fbbf24; --bad:#f87171;
+}
+.light{
+  --bg:#f8fafc; --card:#ffffff; --ink:#0f172a; --muted:#64748b; --line:#e5e7eb;
+  --accent:#0ea5e9; --accent2:#22d3ee; --income:#16a34a; --expense:#dc2626;
+  --good:#10b981; --warn:#f59e0b; --bad:#ef4444;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial}
+.wrap{max-width:1160px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;box-shadow:0 8px 18px rgba(2,6,23,.35);margin-bottom:12px}
+header{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.brand{display:flex;gap:10px;align-items:center;font-weight:900}
+.brand .dot{width:10px;height:10px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2))}
+.toolbar{display:flex;gap:6px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:12px 14px;border-radius:12px;cursor:pointer;font-weight:800;min-height:44px;min-width:44px}
+.btn.primary{border-color:transparent;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#00131a}
+.btn.danger{border-color:#fecaca;background:#fee2e2;color:#7f1d1d}
+.btn[disabled]{opacity:.6;cursor:not-allowed}
+.input,select,textarea{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--ink)}
+label{display:block;font-weight:800;margin:8px 0 4px}
+.grid{display:grid;gap:12px}
+@media(min-width:980px){ .grid-2{grid-template-columns:1.15fr .85fr} }
+.table{width:100%;border-collapse:collapse}
+.table th,.table td{border-top:1px solid #ffffff22;padding:8px;text-align:left}
+.totals{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tot{background:#0b1a2a;border:1px solid var(--line);border-radius:10px;padding:12px;text-align:center}
+.pill{padding:3px 8px;border-radius:999px;border:1px solid #ffffff22}
+.pill.income{background:#10b98122;color:var(--income)} .pill.expense{background:#ef444422;color:var(--expense)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.tabs .btn.active{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#00131a;border-color:transparent}
+.progress{height:10px;background:#94a3b126;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.bar{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));width:0%}
+.bar.good{background:var(--good)} .bar.warn{background:var(--warn)} .bar.bad{background:var(--bad)}
+.hint{font-size:12px;color:var(--muted)}
+.toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#0ea5e9;color:#00131a;padding:10px 14px;border-radius:12px;font-weight:900;box-shadow:0 10px 20px rgba(2,6,23,.3);display:none;z-index:9999}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><span class="dot"></span> Personal Finance Tracker</div>
+    <div class="toolbar">
+      <div class="tabs">
+        <button class="btn" data-tab="tracker" type="button">Tracker</button>
+        <button class="btn" data-tab="budgets" type="button">Budgets</button>
+        <button class="btn" data-tab="recurring" type="button">Recurring</button>
+        <button class="btn" data-tab="settings" type="button">Settings</button>
+      </div>
+      <button class="btn" id="themeBtn" type="button">Theme</button>
+      <button class="btn" id="csvBtn" type="button">Export CSV</button>
+      <button class="btn" id="jsonBtn" type="button">Export JSON</button>
+      <label for="importFile" class="btn" style="cursor:pointer">Import</label>
+      <input id="importFile" type="file" accept="application/json" style="display:none">
+      <button class="btn danger" id="resetBtn" type="button">Reset</button>
+    </div>
+  </header>
+
+  <section id="tab-tracker" class="grid grid-2">
+    <form id="txForm" class="card" autocomplete="off">
+      <h3>Add Transaction</h3>
+      <label>Date <input id="date" class="input" type="date" required></label>
+      <div class="grid" style="grid-template-columns:1fr 1fr">
+        <label>Type
+          <select id="type" class="input"><option value="income">Income</option><option value="expense">Expense</option></select>
+        </label>
+        <label>Amount <input id="amt" class="input" type="number" step="0.01" min="0" placeholder="0.00" required></label>
+      </div>
+      <label>Description <input id="desc" class="input" placeholder="e.g., Salary / Groceries" required></label>
+      <label>Category <input id="cat" class="input" placeholder="e.g., Salary, Food, Transport" list="catlist"><datalist id="catlist"></datalist></label>
+      <div class="grid" style="grid-template-columns:1fr 1fr">
+        <button class="btn primary" type="submit">Add</button>
+        <button class="btn" id="clearForm" type="button">Clear</button>
+      </div>
+      <p class="hint">Offline & installable. Data uses IndexedDB with localStorage fallback. Works on GitHub Pages.</p>
+    </form>
+
+    <div class="card">
+      <h3>Summary</h3>
+      <div class="totals">
+        <div class="tot"><div class="hint">Income</div><div id="sumIncome">Rp 0</div></div>
+        <div class="tot"><div class="hint">Expenses</div><div id="sumExpense">Rp 0</div></div>
+        <div class="tot"><div class="hint">Net</div><div id="sumNet">Rp 0</div></div>
+      </div>
+      <div style="margin-top:10px">
+        <h4 style="margin:8px 0">Monthly Budget</h4>
+        <div class="progress"><div id="mbBar" class="bar"></div></div>
+        <div id="mbAlert" class="hint"></div>
+      </div>
+      <canvas id="chart" width="600" height="260" style="margin-top:10px;width:100%"></canvas>
+    </div>
+  </section>
+
+  <section class="card">
+    <h3>Transactions</h3>
+    <table class="table"><thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Type</th><th>Amount</th><th></th></tr></thead><tbody id="txBody"></tbody></table>
+  </section>
+
+  <section id="tab-budgets" class="card" style="display:none">
+    <h3>Budgets</h3>
+    <div class="grid" style="grid-template-columns:1fr auto;gap:10px">
+      <label>Monthly budget <input id="mbInput" class="input" type="number" min="0" step="1" placeholder="e.g., 5000000"></label>
+      <button class="btn primary" id="saveMonthly" type="button">Save</button>
+    </div>
+    <hr style="border-color:#1e293b66;margin:12px 0">
+    <h4>Per-Category Budgets</h4>
+    <div class="grid" style="grid-template-columns:1fr 1fr auto;gap:10px">
+      <label>Category <input id="cbCat" class="input" list="catlist" placeholder="e.g., Food"></label>
+      <label>Amount <input id="cbAmt" class="input" type="number" min="0" step="1" placeholder="e.g., 1500000"></label>
+      <button class="btn" id="addCatBudget" type="button">Add / Update</button>
+    </div>
+    <table class="table" style="margin-top:8px"><thead><tr><th>Category</th><th>Budget</th><th>Used</th><th>Progress</th><th></th></tr></thead><tbody id="cbBody"></tbody></table>
+  </section>
+
+  <section id="tab-recurring" class="card" style="display:none">
+    <h3>Recurring</h3>
+    <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px">
+      <label>Start <input id="rcStart" class="input" type="date"></label>
+      <label>Frequency
+        <select id="rcFreq" class="input"><option value="monthly">Monthly</option><option value="weekly">Weekly</option></select>
+      </label>
+      <label>Type
+        <select id="rcType" class="input"><option value="expense">Expense</option><option value="income">Income</option></select>
+      </label>
+      <label>Amount <input id="rcAmt" class="input" type="number" min="0" step="1" placeholder="e.g., 500000"></label>
+      <label>Description <input id="rcDesc" class="input" placeholder="e.g., Internet bill"></label>
+      <label>Category <input id="rcCat" class="input" placeholder="e.g., Bills" list="catlist"></label>
+    </div>
+    <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px;margin-top:8px">
+      <button class="btn" id="addRecurring" type="button">Add / Update Rule</button>
+      <button class="btn" id="applyRecurring" type="button">Apply Now</button>
+    </div>
+    <p class="hint">Rules auto-apply up to today each time you open the app.</p>
+    <table class="table" style="margin-top:8px"><thead><tr><th>Start</th><th>Freq</th><th>Type</th><th>Amount</th><th>Description</th><th>Category</th><th>Last Applied</th><th></th></tr></thead><tbody id="rcBody"></tbody></table>
+  </section>
+
+  <section id="tab-settings" class="card" style="display:none">
+    <h3>Settings</h3>
+    <div class="grid" style="grid-template-columns:1fr auto;gap:10px">
+      <label>Theme
+        <select id="themeSel" class="input">
+          <option value="auto">Auto</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
+      <button class="btn" id="saveTheme" type="button">Save Theme</button>
+    </div>
+    <div class="grid" style="grid-template-columns:1fr;gap:10px;margin-top:8px">
+      <button class="btn danger" id="clearData" type="button">Clear All Data</button>
+    </div>
+  </section>
+
+  <p class="hint" style="text-align:center">Install from Chrome menu (⋮ → Add to Home screen). Exports JSON/CSV for moving data between devices.</p>
+</div>
+
+<div id="toast" class="toast">Saved</div>
+
+<script>
+// PWA
+if('serviceWorker' in navigator){ window.addEventListener('load', ()=> navigator.serviceWorker.register('./sw.js').catch(()=>{})); }
+
+// Theme
+const $=s=>document.querySelector(s);
+function setTheme(mode){ document.body.classList.toggle('light', mode==='light' || (mode==='auto' && !window.matchMedia('(prefers-color-scheme: dark)').matches)); }
+function showToast(msg){ const t=$('#toast'); t.textContent=msg; t.style.display='block'; clearTimeout(window.__toast); window.__toast=setTimeout(()=> t.style.display='none',1200); }
+
+// Storage (IndexedDB primary, localStorage fallback) + write-verify
+const DB_NAME='pft_super_db', DB_STORE='state', DB_KEY='v1', LS_KEY='pft:super:v1';
+async function idb(){ return await new Promise((res,rej)=>{ if(!('indexedDB' in window)) return rej('no idb'); const r=indexedDB.open(DB_NAME,1); r.onupgradeneeded=()=> r.result.createObjectStore(DB_STORE); r.onsuccess=()=> res(r.result); r.onerror=()=> rej(r.error||'idb open fail'); }); }
+async function load(){ try{ const d=await idb(); return await new Promise((res,rej)=>{ const tx=d.transaction(DB_STORE,'readonly'); const st=tx.objectStore(DB_STORE); const g=st.get(DB_KEY); g.onsuccess=()=> res(g.result||null); g.onerror=()=> rej(g.error||'get fail'); }); }catch(e){ try{ return JSON.parse(localStorage.getItem(LS_KEY)||'null'); }catch{ return null; } } }
+async function save(val){ try{ const d=await idb(); await new Promise((res,rej)=>{ const tx=d.transaction(DB_STORE,'readwrite'); const st=tx.objectStore(DB_STORE); const p=st.put(val,DB_KEY); p.onsuccess=()=> res(); p.onerror=()=> rej(p.error||'put fail'); }); }catch(e){} try{ localStorage.setItem(LS_KEY, JSON.stringify(val)); }catch(e){} const verify = await load(); if(!verify) throw new Error('verify failed'); }
+
+// State
+const fmt=new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0});
+function def(){ return { tx:[], budgets:{monthly:0, categories:{}}, recurring:[], theme:'auto' }; }
+let state = def();
+
+// Init
+(async function boot(){
+  const saved = await load(); state = saved && typeof saved==='object' ? saved : def();
+  setTheme(state.theme);
+  $('#date').value = new Date().toISOString().slice(0,10);
+  hookUI();
+  applyRecurring(); renderAll();
+})();
+
+async function persist(partial=null){ if(partial) state = Object.assign({}, state, partial); await save(state); showToast('Saved'); }
+
+// UI
+function hookUI(){
+  document.querySelectorAll('.tabs .btn').forEach(btn=>{
+    btn.onclick=()=>{
+      document.querySelectorAll('.tabs .btn').forEach(b=> b.classList.remove('active'));
+      btn.classList.add('active');
+      const tab=btn.dataset.tab;
+      ['tracker','budgets','recurring','settings'].forEach(id=> $('#tab-'+id).style.display=(id===tab?'block': id==='tracker'?'grid':'none'));
+      if(tab==='budgets') renderBudgets();
+      if(tab==='recurring') renderRecurring();
+    };
+  });
+  document.querySelector('.tabs .btn[data-tab="tracker"]').classList.add('active');
+
+  $('#txForm').onsubmit = addTx;
+  $('#clearForm').onclick = ()=>{ $('#desc').value=''; $('#cat').value=''; $('#amt').value=''; };
+
+  $('#csvBtn').onclick = exportCsv;
+  $('#jsonBtn').onclick = exportJson;
+  $('#importFile').onchange = importJson;
+  $('#resetBtn').onclick = clearAll;
+
+  $('#saveMonthly').onclick = async ()=>{
+    const v = Math.max(0, Number($('#mbInput').value||0));
+    state.budgets.monthly = v;
+    await persist(); renderMonthlyBar();
+  };
+  $('#addCatBudget').onclick = async ()=>{
+    const cat = ($('#cbCat').value||'').trim();
+    const amt = Math.max(0, Number($('#cbAmt').value||0));
+    if(!cat || !amt){ showToast('Need category & amount'); return; }
+    state.budgets.categories[cat] = amt;
+    $('#cbCat').value=''; $('#cbAmt').value='';
+    await persist(); renderBudgets(); renderMonthlyBar();
+  };
+
+  $('#themeBtn').onclick = async ()=>{
+    const order=['auto','light','dark']; const i=Math.max(0, order.indexOf(state.theme)); const next=order[(i+1)%order.length];
+    state.theme = next; setTheme(next); await persist();
+  };
+  $('#saveTheme').onclick = async ()=>{ state.theme = $('#themeSel').value; setTheme(state.theme); await persist(); };
+  $('#clearData').onclick = clearAll;
+}
+
+// Data ops
+async function addTx(e){
+  e.preventDefault();
+  const date=$('#date').value, type=$('#type').value, desc=$('#desc').value.trim(), cat=$('#cat').value.trim();
+  const amt=parseFloat(String($('#amt').value).replace(',','.'));
+  if(!date || !desc || !(amt>0)){ showToast('Fill date, description, amount'); return; }
+  state.tx.push({ id: Date.now(), date, type, desc, cat, amt });
+  await persist(); $('#desc').value=''; $('#cat').value=''; $('#amt').value='';
+  renderAll();
+}
+
+function renderAll(){ renderTx(); renderSummary(); renderCats(); renderBudgets(); renderMonthlyBar(); drawChart(); }
+
+function renderTx(){
+  const body=$('#txBody'); body.innerHTML='';
+  const sorted=[...state.tx].sort((a,b)=> b.date.localeCompare(a.date));
+  for(const t of sorted){
+    const tr=document.createElement('tr');
+    tr.innerHTML = `<td>${t.date}</td><td>${esc(t.desc)}</td><td>${esc(t.cat||'—')}</td>
+      <td><span class="pill ${t.type}">${t.type}</span></td><td>${fmt.format(t.amt)}</td>
+      <td><button class="btn danger" data-id="${t.id}" type="button">Delete</button></td>`;
+    body.appendChild(tr);
+  }
+  body.querySelectorAll('button[data-id]').forEach(b=> b.onclick = async ()=>{ state.tx = state.tx.filter(x=> String(x.id)!==String(b.dataset.id)); await persist(); renderAll(); });
+}
+
+function renderSummary(){
+  const inc = state.tx.filter(t=> t.type==='income').reduce((s,t)=> s+t.amt,0);
+  const exp = state.tx.filter(t=> t.type==='expense').reduce((s,t)=> s+t.amt,0);
+  $('#sumIncome').textContent = fmt.format(inc);
+  $('#sumExpense').textContent = fmt.format(exp);
+  $('#sumNet').textContent = fmt.format(inc-exp);
+}
+
+function renderCats(){
+  const dl=$('#catlist'); dl.innerHTML='';
+  const set = new Set(['Salary','Food','Transport','Bills','Shopping','Gift','Health','Entertainment', ...state.tx.map(t=>t.cat).filter(Boolean), ...Object.keys(state.budgets.categories)]);
+  set.forEach(c=>{ const o=document.createElement('option'); o.value=c; dl.appendChild(o); });
+}
+
+function renderBudgets(){
+  $('#mbInput').value = Number(state.budgets.monthly||0) || '';
+  const body=$('#cbBody'); body.innerHTML='';
+  const month = new Date().toISOString().slice(0,7);
+  for(const [cat,limit] of Object.entries(state.budgets.categories||{})){
+    const used = state.tx.filter(t=> t.type==='expense' && t.cat===cat && t.date?.slice(0,7)===month).reduce((s,t)=> s+t.amt,0);
+    const pct = limit? Math.min(100, Math.round(used*100/limit)) : 0;
+    const level = pct<75?'good': pct<100?'warn':'bad';
+    const tr=document.createElement('tr');
+    tr.innerHTML = `<td>${esc(cat)}</td><td>${fmt.format(Number(limit||0))}</td><td>${fmt.format(used)}</td>
+      <td><div class="progress"><div class="bar ${level}" style="width:${pct}%"></div></div>
+          <div class="hint">${pct>=100?'Over by '+fmt.format(used-limit):(limit?'Left: '+fmt.format(Math.max(0,limit-used)):'No budget')}</div></td>
+      <td><button class="btn danger" data-cat="${cat}" type="button">Remove</button></td>`;
+    body.appendChild(tr);
+  }
+  body.querySelectorAll('button[data-cat]').forEach(b=> b.onclick = async ()=>{ delete state.budgets.categories[b.dataset.cat]; await persist(); renderBudgets(); renderMonthlyBar(); });
+}
+
+function renderMonthlyBar(){
+  const month = new Date().toISOString().slice(0,7);
+  const spent = state.tx.filter(t=> t.type==='expense' && t.date?.slice(0,7)===month).reduce((s,t)=> s+t.amt,0);
+  const budget = Number(state.budgets.monthly||0);
+  const pct = budget? Math.min(100, Math.round(spent*100/budget)) : 0;
+  const bar=$('#mbBar'); bar.style.width=pct+'%'; bar.className = 'bar ' + (budget?(pct<75?'good': pct<100?'warn':'bad'):''); 
+  const alert=$('#mbAlert'); alert.textContent = budget? (pct>=100? '⚠ Budget exceeded': 'Left: '+fmt.format(Math.max(0,budget-spent))+' ('+pct+'% used)') : 'No monthly budget set.';
+}
+
+// Recurring
+function addRecurringRule(){
+  const start=$('#rcStart').value || new Date().toISOString().slice(0,10);
+  const freq=$('#rcFreq').value; const type=$('#rcType').value;
+  const amt = Math.max(0, Number($('#rcAmt').value||0));
+  const desc = ($('#rcDesc').value||'').trim() || (freq+' '+type);
+  const cat = ($('#rcCat').value||'').trim();
+  if(!amt){ showToast('Enter amount'); return; }
+  const id=Date.now();
+  const r={ id, start, freq, type, amt, desc, cat, lastApplied:null };
+  const idx = state.recurring.findIndex(x=> x.desc===r.desc && x.cat===r.cat && x.type===r.type && x.amt===r.amt);
+  if(idx>=0) state.recurring[idx]=r; else state.recurring.push(r);
+  persist(); renderRecurring(); showToast('Recurring saved');
+}
+$('#addRecurring').onclick = addRecurringRule;
+$('#applyRecurring').onclick = async ()=>{ applyRecurring(true); await persist(); renderAll(); };
+
+function nextDate(rule, fromDate){
+  const d=new Date(fromDate);
+  if(rule.freq==='weekly'){ d.setDate(d.getDate()+7); }
+  else { const day=d.getDate(); d.setMonth(d.getMonth()+1); const last=new Date(d.getFullYear(), d.getMonth()+1, 0).getDate(); d.setDate(Math.min(day,last)); }
+  return d;
+}
+function applyRecurring(force=false){
+  const today=new Date(); today.setHours(0,0,0,0);
+  for(const r of state.recurring){
+    let cur = new Date(r.lastApplied || r.start);
+    if(!r.lastApplied){ cur = new Date(r.start); if(r.freq==='weekly'){ cur.setDate(cur.getDate()-7);} else { cur.setMonth(cur.getMonth()-1);} }
+    let next = nextDate(r, cur);
+    while(next <= today){
+      const ymd = next.toISOString().slice(0,10);
+      const exists = state.tx.some(t=> t.desc===r.desc && t.cat===r.cat && t.type===r.type && t.amt===r.amt && t.date===ymd);
+      if(!exists) state.tx.push({ id: Date.now()+Math.random(), date: ymd, type: r.type, desc: r.desc, cat: r.cat, amt: r.amt, auto:true });
+      r.lastApplied = ymd;
+      next = nextDate(r, next);
+    }
+  }
+}
+function renderRecurring(){
+  const body=$('#rcBody'); body.innerHTML='';
+  for(const r of state.recurring){
+    const tr=document.createElement('tr');
+    tr.innerHTML = `<td>${r.start}</td><td>${r.freq}</td><td>${r.type}</td><td>${fmt.format(r.amt)}</td><td>${esc(r.desc)}</td><td>${esc(r.cat||'')}</td><td>${r.lastApplied||'—'}</td>
+      <td><button class="btn danger" data-id="${r.id}" type="button">Remove</button></td>`;
+    body.appendChild(tr);
+  }
+  body.querySelectorAll('button[data-id]').forEach(b=> b.onclick = async ()=>{ state.recurring = state.recurring.filter(x=> String(x.id)!==String(b.dataset.id)); await persist(); renderRecurring(); });
+}
+
+// Export / Import / Reset
+function exportJson(){ const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='finance_backup_'+new Date().toISOString().slice(0,10)+'.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url); }
+function exportCsv(){ const header=['date','type','description','category','amount']; const rows=state.tx.map(t=> [t.date, t.type, (t.desc||'').replaceAll('\"','\"\"'), (t.cat||'').replaceAll('\"','\"\"'), t.amt]); const csv=[header.join(','), ...rows.map(r=> r.map(x=> typeof x==='string' ? '\"'+x+'\"' : x).join(','))].join('\n'); const blob=new Blob([csv],{type:'text/csv'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='transactions_'+new Date().toISOString().slice(0,10)+'.csv'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url); }
+async function importJson(e){ const file=e.target.files[0]; if(!file) return; try{ const text=await file.text(); const data=JSON.parse(text); if(!data || typeof data!=='object') throw new Error('Invalid'); state=data; await persist(); location.reload(); }catch(err){ showToast('Import failed'); } e.target.value=''; }
+function clearAll(){ if(confirm('Delete ALL local data on this device?')){ try{ indexedDB.deleteDatabase('pft_super_db'); }catch{} try{ localStorage.removeItem(LS_KEY); }catch{} location.reload(); } }
+
+// Helpers
+function esc(s){ return (s||'').replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m])); }
+
+// Chart
+function monthlyAgg(list){ const m=new Map(); for(const t of list){ const k=t.date?.slice(0,7)||'Unknown'; if(!m.has(k)) m.set(k,{label:k,income:0,expense:0}); m.get(k)[t.type]+=t.amt; } return Array.from(m).sort((a,b)=> a[0].localeCompare(b[0])).map(x=>x[1]); }
+function drawChart(){ const cvs=$('#chart'); const ctx=cvs.getContext('2d'); const d=monthlyAgg(state.tx); const DPR=window.devicePixelRatio||1; const rect=cvs.getBoundingClientRect(); cvs.width=Math.floor(rect.width*DPR); cvs.height=Math.floor(260*DPR); ctx.scale(DPR,DPR); ctx.clearRect(0,0,rect.width,260); if(!d.length){ ctx.fillStyle='#94a3b8'; ctx.fillText('No data yet', 10, 20); return; } const pad={l:40,r:10,t:10,b:30}, W=rect.width-pad.l-pad.r, H=260-pad.t-pad.b; const max=Math.max(1,...d.flatMap(x=>[x.income,x.expense])); const y=v=> pad.t + H - (v/max)*H; ctx.strokeStyle=getComputedStyle(document.body).getPropertyValue('--line'); ctx.beginPath(); ctx.moveTo(pad.l,pad.t); ctx.lineTo(pad.l,pad.t+H); ctx.lineTo(pad.l+W,pad.t+H); ctx.stroke(); const n=d.length, groupW=W/n, barW=Math.min(24,(groupW-10)/2); const inc=getComputedStyle(document.body).getPropertyValue('--income').trim(), exp=getComputedStyle(document.body).getPropertyValue('--expense').trim(); ctx.textAlign='center'; ctx.font='12px system-ui'; d.forEach((row,i)=>{ const x0=pad.l + i*groupW + (groupW - barW*2 - 6)/2; ctx.fillStyle=inc; ctx.fillRect(x0, y(row.income), barW, (pad.t+H)-y(row.income)); ctx.fillStyle=exp; ctx.fillRect(x0+barW+6, y(row.expense), barW, (pad.t+H)-y(row.expense)); ctx.fillStyle=getComputedStyle(document.body).getPropertyValue('--muted'); ctx.fillText(row.label, x0+barW, pad.t+H+18); }); }
+window.addEventListener('resize', drawChart);
+</script>
+</body>
+</html>
