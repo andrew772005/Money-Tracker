@@ -1,0 +1,19 @@
+Personal Finance Tracker — Super PWA
+====================================
+
+Upload these files to the ROOT of a GitHub repository and enable GitHub Pages:
+Settings → Pages → Build and deployment → Source: Deploy from a branch, Branch: main, Folder: /(root).
+
+Then open https://<your-username>.github.io/<repo-name>/ in Chrome (Android) → ⋮ → Add to Home screen.
+
+Files:
+- index.html
+- sw.js
+- manifest.webmanifest
+- icons/icon-192.png
+- icons/icon-512.png
+
+Notes:
+- Service workers require HTTPS or localhost. GitHub Pages works perfectly.
+- All data is stored on-device (IndexedDB with localStorage fallback).
+- Use Export JSON/CSV to move data between devices.
